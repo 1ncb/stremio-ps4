@@ -1,17 +1,41 @@
-services:
-  builder:
-    build:
-      context: .
-    image: stremio-ps4-builder:openorbis-0.5.4
-    working_dir: /workspace
-    volumes:
-      - .:/workspace
-    command: make prepare
+name: Build PS4 PKG
 
-  packager:
-    image: openorbisofficial/toolchain@sha256:f752d09f9d3227c729ee069f29a05450bd8fa4ef5e785c0929ab8479f7dc4e64
-    user: "0:0"
-    working_dir: /workspace
-    volumes:
-      - .:/workspace
-    command: make package
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PowerShell
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget apt-transport-https software-properties-common
+          source /etc/os-release
+          wget -q https://microsoft.com
+          sudo dpkg -i packages-microsoft-prod.deb
+          rm packages-microsoft-prod.deb
+          sudo apt-get update
+          sudo apt-get install -y powershell
+
+      - name: Fetch OpenOrbis toolchain
+        run: pwsh ./scripts/fetch-openorbis.ps1
+
+      - name: Build and package PS4 PKG
+        run: |
+          docker compose build builder
+          docker compose run --rm builder
+          docker compose run --rm packager
+
+      - name: Upload PKG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stremio-ps4-pkg
+          path: dist/IV0000-BREW00100_00-STREMIOPS4000000.pkg
+          if-no-files-found: error
